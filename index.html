@@ -1,0 +1,278 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Dashboard — Smart Attendance</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}" />
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css" />
+  <style>
+    body { display: flex; flex-direction: column; min-height: 100vh; }
+    main { flex: 1; }
+
+    .section-label {
+      font-size: 0.6875rem; font-weight: 600; letter-spacing: 0.12em;
+      text-transform: uppercase; color: var(--text-muted);
+      margin-bottom: 12px; display: flex; align-items: center; gap: 8px;
+    }
+    .section-label::after { content:''; flex:1; height:1px; background:var(--border); }
+
+    /* Camera card */
+    .camera-card { padding: 0; overflow: hidden; }
+    .camera-card-header {
+      padding: 16px 20px; border-bottom: 1px solid var(--border);
+      display: flex; align-items: center; justify-content: space-between;
+    }
+    .camera-card-header h3 { font-size: 0.9375rem; display:flex; align-items:center; gap:8px; }
+    .camera-card-header h3 i { color: var(--accent-blue); }
+    .camera-card-body { padding: 20px; }
+    .camera-actions { display: flex; gap: 10px; margin-top: 16px; flex-wrap: wrap; }
+
+    /* Side panel */
+    .side-panel { display: flex; flex-direction: column; gap: 20px; }
+
+    .quick-actions { display: flex; flex-direction: column; gap: 10px; }
+    .quick-action-item {
+      display: flex; align-items: center; gap: 14px;
+      padding: 14px 16px; border-radius: 10px;
+      background: var(--bg-card); border: 1px solid var(--border);
+      text-decoration: none; color: var(--text-primary);
+      transition: var(--transition); cursor: pointer;
+    }
+    .quick-action-item:hover { border-color: var(--border-glow); background: var(--bg-card-hover); transform: translateX(4px); }
+    .qa-icon { width:36px; height:36px; border-radius:9px; display:flex; align-items:center; justify-content:center; font-size:14px; flex-shrink:0; }
+    .qa-icon.blue   { background:rgba(59,130,246,0.15); color:var(--accent-blue); }
+    .qa-icon.green  { background:rgba(16,185,129,0.15); color:var(--accent-green); }
+    .qa-icon.violet { background:rgba(139,92,246,0.15); color:var(--accent-violet); }
+    .qa-icon.cyan   { background:rgba(6,182,212,0.15);  color:var(--accent-cyan); }
+    .qa-text { flex:1; }
+    .qa-text strong { display:block; font-size:0.875rem; font-weight:500; }
+    .qa-text span   { font-size:0.8rem; color:var(--text-muted); }
+    .qa-arrow { color:var(--text-muted); font-size:0.75rem; }
+
+    /* Recognition log */
+    .log-list { display:flex; flex-direction:column; gap:8px; max-height:200px; overflow-y:auto; padding-right:4px; }
+    .log-item {
+      display:flex; align-items:center; gap:10px;
+      padding:10px 12px; border-radius:8px;
+      background:rgba(255,255,255,0.02); border:1px solid var(--border);
+      font-size:0.8125rem; animation:fadeIn 0.3s ease;
+    }
+    .log-avatar { width:28px; height:28px; border-radius:50%; background:var(--gradient-main); display:flex; align-items:center; justify-content:center; font-size:0.6875rem; font-weight:700; color:#fff; flex-shrink:0; }
+    .log-name  { font-weight:500; color:var(--text-primary); flex:1; }
+    .log-time  { color:var(--text-muted); font-size:0.75rem; }
+    .log-dot   { width:6px; height:6px; border-radius:50%; background:var(--accent-green); flex-shrink:0; }
+
+    /* System info */
+    .info-list { display:flex; flex-direction:column; }
+    .info-item { display:flex; justify-content:space-between; align-items:center; padding:10px 0; border-bottom:1px solid rgba(255,255,255,0.04); font-size:0.8125rem; }
+    .info-item:last-child { border-bottom:none; }
+    .info-key { color:var(--text-muted); }
+    .info-val { color:var(--text-primary); font-weight:500; }
+    .info-val.online { color:var(--accent-green); }
+  </style>
+</head>
+<body>
+
+  <!-- Navbar -->
+  <nav class="navbar">
+    <a class="navbar-brand" href="{{ url_for('home') }}">
+      <div class="navbar-logo-icon"><i class="fas fa-user-shield"></i></div>
+      <span class="navbar-brand-text">Smart<span>Attend</span></span>
+    </a>
+    <div class="navbar-actions">
+      <div class="nav-badge"><span class="status-text">System Online</span></div>
+      <span style="font-size:0.8125rem;color:var(--text-secondary);">
+        <i class="fas fa-user-circle" style="margin-right:5px;"></i>{{ username | capitalize }}
+      </span>
+      <a href="{{ url_for('view') }}" class="btn btn-ghost btn-sm">
+        <i class="fas fa-table-list"></i> Records
+      </a>
+      <a href="{{ url_for('logout') }}" class="btn btn-danger btn-sm">
+        <i class="fas fa-arrow-right-from-bracket"></i> Logout
+      </a>
+    </div>
+  </nav>
+
+  <!-- Flash messages -->
+  {% with messages = get_flashed_messages(with_categories=true) %}
+    {% if messages %}
+      <div class="flash-container">
+        {% for category, message in messages %}
+          <div class="flash flash-{{ category }}">
+            <i class="fas {% if category == 'error' %}fa-circle-exclamation{% elif category == 'success' %}fa-circle-check{% else %}fa-circle-info{% endif %}"></i>
+            {{ message }}
+            <button class="flash-close" type="button"><i class="fas fa-xmark"></i></button>
+          </div>
+        {% endfor %}
+      </div>
+    {% endif %}
+  {% endwith %}
+
+  <main>
+    <div class="page-container">
+
+      <!-- Page header -->
+      <div class="page-header fade-in-up">
+        <h1>Dashboard</h1>
+        <p>Monitor live attendance and face recognition activity</p>
+      </div>
+
+      <!-- Stat cards -->
+      <div class="stats-grid mb-8">
+        <div class="glass-card stat-card blue fade-in-up delay-1">
+          <div class="stat-icon blue"><i class="fas fa-users"></i></div>
+          <div class="stat-value" data-target="{{ total_registered }}">0</div>
+          <div class="stat-label">Registered Faces</div>
+        </div>
+        <div class="glass-card stat-card green fade-in-up delay-2">
+          <div class="stat-icon green"><i class="fas fa-calendar-check"></i></div>
+          <div class="stat-value" data-target="{{ today_count }}">0</div>
+          <div class="stat-label">Marked Today</div>
+        </div>
+        <div class="glass-card stat-card violet fade-in-up delay-3">
+          <div class="stat-icon violet"><i class="fas fa-percent"></i></div>
+          <div class="stat-value" data-target="{{ attendance_pct }}">0</div>
+          <div class="stat-label">Attendance Rate %</div>
+        </div>
+        <div class="glass-card stat-card cyan fade-in-up delay-4">
+          <div class="stat-icon cyan"><i class="fas fa-clock"></i></div>
+          <div id="liveTime" class="stat-value" style="font-size:1.125rem;padding-top:4px;">--:--</div>
+          <div class="stat-label">Current Time</div>
+        </div>
+      </div>
+
+      <!-- Main grid -->
+      <div class="dashboard-grid">
+
+        <!-- Camera feed -->
+        <div>
+          <p class="section-label"><i class="fas fa-video"></i> Live Camera Feed</p>
+          <div class="glass-card camera-card fade-in-up">
+            <div class="camera-card-header">
+              <h3><i class="fas fa-circle-dot"></i> Face Recognition — Active</h3>
+              <div class="camera-status-badge live" id="cameraStatus">
+                <span class="status-text">LIVE</span>
+              </div>
+            </div>
+            <div class="camera-card-body">
+              <div class="camera-wrapper">
+                <!-- ✅ This line streams from your Flask /video route -->
+                <img id="cameraFeed" class="camera-frame" src="{{ url_for('video') }}" alt="Live camera feed" />
+                <div class="camera-overlay">
+                  <div class="camera-scan-line"></div>
+                </div>
+                <div class="camera-loading" id="cameraLoading">
+                  <div class="loader-ring"></div>
+                  <p>Initializing camera…</p>
+                </div>
+              </div>
+
+              <div class="camera-actions">
+                <button class="btn btn-danger" id="toggleCamera">
+                  <i class="fas fa-stop-circle"></i> Stop Camera
+                </button>
+                <a href="{{ url_for('view') }}" class="btn btn-ghost">
+                  <i class="fas fa-table-list"></i> View Attendance
+                </a>
+                <button class="btn btn-ghost" onclick="location.reload()">
+                  <i class="fas fa-rotate-right"></i> Refresh
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Side panel -->
+        <div class="side-panel">
+
+          <!-- Quick actions -->
+          <div class="glass-card p-6 fade-in-up delay-2">
+            <p class="section-label" style="margin-bottom:16px;"><i class="fas fa-bolt"></i> Quick Actions</p>
+            <div class="quick-actions">
+              <a href="{{ url_for('view') }}" class="quick-action-item">
+                <div class="qa-icon blue"><i class="fas fa-table-list"></i></div>
+                <div class="qa-text"><strong>View Attendance</strong><span>Browse all records</span></div>
+                <i class="fas fa-chevron-right qa-arrow"></i>
+              </a>
+              <a href="{{ url_for('view') }}" class="quick-action-item" onclick="sessionStorage.setItem('autoDownload','1')">
+                <div class="qa-icon green"><i class="fas fa-file-csv"></i></div>
+                <div class="qa-text"><strong>Export CSV</strong><span>Download attendance data</span></div>
+                <i class="fas fa-chevron-right qa-arrow"></i>
+              </a>
+              <a href="{{ url_for('logout') }}" class="quick-action-item">
+                <div class="qa-icon violet"><i class="fas fa-arrow-right-from-bracket"></i></div>
+                <div class="qa-text"><strong>Logout</strong><span>End your session</span></div>
+                <i class="fas fa-chevron-right qa-arrow"></i>
+              </a>
+            </div>
+          </div>
+
+          <!-- Recent recognitions -->
+          <div class="glass-card p-6 fade-in-up delay-3">
+            <p class="section-label" style="margin-bottom:16px;"><i class="fas fa-history"></i> Recent Recognitions</p>
+            <div class="log-list">
+              {% if recent_attendance %}
+                {% for entry in recent_attendance %}
+                  <div class="log-item">
+                    <div class="log-avatar">{{ entry.name[:2] | upper }}</div>
+                    <span class="log-name">{{ entry.name }}</span>
+                    <span class="log-time">{{ entry.time }}</span>
+                    <div class="log-dot"></div>
+                  </div>
+                {% endfor %}
+              {% else %}
+                <div style="color:var(--text-muted);font-size:0.875rem;padding:12px 0;text-align:center;">
+                  <i class="fas fa-clock" style="margin-right:6px;"></i>No recognitions yet today.
+                </div>
+              {% endif %}
+            </div>
+          </div>
+
+          <!-- System info -->
+          <div class="glass-card p-6 fade-in-up delay-4">
+            <p class="section-label" style="margin-bottom:16px;"><i class="fas fa-circle-info"></i> System Info</p>
+            <div class="info-list">
+              <div class="info-item"><span class="info-key">Model</span><span class="info-val">Haar Cascade</span></div>
+              <div class="info-item"><span class="info-key">Camera</span><span class="info-val online">Connected</span></div>
+              <div class="info-item"><span class="info-key">Threshold</span><span class="info-val">3000 px diff</span></div>
+              <div class="info-item"><span class="info-key">Database</span><span class="info-val online">SQLite Online</span></div>
+              <div class="info-item"><span class="info-key">Total Records</span><span class="info-val">{{ total_records }}</span></div>
+              <div class="info-item"><span class="info-key">Logged in as</span><span class="info-val">{{ username | capitalize }}</span></div>
+            </div>
+          </div>
+
+        </div>
+      </div><!-- /dashboard-grid -->
+    </div><!-- /page-container -->
+  </main>
+
+  <footer class="site-footer">
+    <span>
+      <i class="fas fa-user-shield" style="margin-right:6px;color:var(--accent-blue)"></i>
+      SmartAttend &copy; {{ now.year }} &nbsp;·&nbsp; Face Recognition System
+    </span>
+    <div class="footer-links">
+      <a href="{{ url_for('home') }}">Dashboard</a>
+      <a href="{{ url_for('view') }}">Records</a>
+      <a href="{{ url_for('logout') }}">Logout</a>
+    </div>
+  </footer>
+
+  <script src="{{ url_for('static', filename='script.js') }}"></script>
+  <script>
+    // Live clock
+    function updateClock() {
+      const el = document.getElementById('liveTime');
+      if (!el) return;
+      const now = new Date();
+      const h = String(now.getHours()).padStart(2,'0');
+      const m = String(now.getMinutes()).padStart(2,'0');
+      const s = String(now.getSeconds()).padStart(2,'0');
+      el.textContent = `${h}:${m}:${s}`;
+    }
+    updateClock();
+    setInterval(updateClock, 1000);
+  </script>
+</body>
+</html>

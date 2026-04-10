@@ -1,0 +1,316 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Attendance Records — Smart Attendance</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}" />
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css" />
+  <style>
+    body { display: flex; flex-direction: column; min-height: 100vh; }
+    main { flex: 1; }
+
+    .table-toolbar {
+      display: flex; align-items: center; justify-content: space-between;
+      gap: 16px; flex-wrap: wrap; margin-bottom: 0;
+    }
+    .toolbar-left  { display:flex; align-items:center; gap:12px; flex:1; min-width:200px; }
+    .toolbar-right { display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
+
+    .count-pill {
+      padding: 4px 12px;
+      background: rgba(59,130,246,0.1); border: 1px solid rgba(59,130,246,0.2);
+      border-radius: 20px; font-size: 0.8125rem; color: var(--accent-blue); white-space: nowrap;
+    }
+    .count-pill strong { font-family: var(--font-display); font-weight: 700; }
+
+    .date-filter {
+      padding: 9px 12px; background: var(--bg-card); border: 1px solid var(--border);
+      border-radius: 10px; color: var(--text-primary); font-family: var(--font-body);
+      font-size: 0.875rem; outline: none; transition: var(--transition); cursor: pointer;
+    }
+    .date-filter:focus { border-color: var(--border-glow); }
+    .date-filter::-webkit-calendar-picker-indicator { filter: invert(0.6); cursor: pointer; }
+
+    .table-card { padding: 0; overflow: hidden; }
+    .table-card-header {
+      padding: 20px 24px; border-bottom: 1px solid var(--border);
+      display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px;
+    }
+    .table-card-header h2 { font-size: 1rem; display:flex; align-items:center; gap:8px; }
+    .table-card-header h2 i { color: var(--accent-blue); }
+
+    .table-footer-bar {
+      padding: 14px 24px; border-top: 1px solid var(--border);
+      display: flex; align-items: center; justify-content: space-between;
+      font-size: 0.8125rem; color: var(--text-muted); flex-wrap: wrap; gap: 12px;
+    }
+
+    .mini-stats { display:grid; grid-template-columns:repeat(3,1fr); gap:14px; margin-bottom:28px; }
+    .mini-stat  { padding:18px 20px; display:flex; align-items:center; gap:14px; }
+    .mini-icon  { width:38px; height:38px; border-radius:9px; display:flex; align-items:center; justify-content:center; font-size:15px; flex-shrink:0; }
+    .mini-icon.blue   { background:rgba(59,130,246,0.15); color:var(--accent-blue); }
+    .mini-icon.green  { background:rgba(16,185,129,0.15); color:var(--accent-green); }
+    .mini-icon.violet { background:rgba(139,92,246,0.15); color:var(--accent-violet); }
+    .mini-val { font-family:var(--font-display); font-size:1.375rem; font-weight:800; line-height:1; }
+    .mini-lbl { font-size:0.8rem; color:var(--text-muted); margin-top:2px; }
+
+    @media (max-width:640px) {
+      .mini-stats { grid-template-columns:1fr; }
+      .table-toolbar { flex-direction:column; align-items:stretch; }
+      .toolbar-left, .toolbar-right { width:100%; }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Navbar -->
+  <nav class="navbar">
+    <a class="navbar-brand" href="{{ url_for('home') }}">
+      <div class="navbar-logo-icon"><i class="fas fa-user-shield"></i></div>
+      <span class="navbar-brand-text">Smart<span>Attend</span></span>
+    </a>
+    <div class="navbar-actions">
+      <div class="nav-badge"><span class="status-text">System Online</span></div>
+      <a href="{{ url_for('home') }}" class="btn btn-ghost btn-sm">
+        <i class="fas fa-gauge-high"></i> Dashboard
+      </a>
+      <a href="{{ url_for('logout') }}" class="btn btn-danger btn-sm">
+        <i class="fas fa-arrow-right-from-bracket"></i> Logout
+      </a>
+    </div>
+  </nav>
+
+  <!-- Flash messages -->
+  {% with messages = get_flashed_messages(with_categories=true) %}
+    {% if messages %}
+      <div class="flash-container">
+        {% for category, message in messages %}
+          <div class="flash flash-{{ category }}">
+            <i class="fas {% if category == 'error' %}fa-circle-exclamation{% elif category == 'success' %}fa-circle-check{% else %}fa-circle-info{% endif %}"></i>
+            {{ message }}
+            <button class="flash-close" type="button"><i class="fas fa-xmark"></i></button>
+          </div>
+        {% endfor %}
+      </div>
+    {% endif %}
+  {% endwith %}
+
+  <main>
+    <div class="page-container">
+
+      <!-- Header -->
+      <div class="flex items-center justify-between mb-6 fade-in-up" style="flex-wrap:wrap;gap:12px;">
+        <div class="page-header" style="margin-bottom:0;">
+          <h1>Attendance Records</h1>
+          <p>Complete log of all recognized attendees</p>
+        </div>
+        <a href="{{ url_for('home') }}" class="btn btn-ghost">
+          <i class="fas fa-arrow-left"></i> Back to Dashboard
+        </a>
+      </div>
+
+      <!-- Mini stat cards -->
+      <div class="mini-stats">
+        <div class="glass-card mini-stat fade-in-up delay-1">
+          <div class="mini-icon blue"><i class="fas fa-database"></i></div>
+          <div>
+            <div class="mini-val">{{ data | length }}</div>
+            <div class="mini-lbl">Total Records</div>
+          </div>
+        </div>
+        <div class="glass-card mini-stat fade-in-up delay-2">
+          <div class="mini-icon green"><i class="fas fa-calendar-day"></i></div>
+          <div>
+            <div class="mini-val">{{ today_count }}</div>
+            <div class="mini-lbl">Today's Entries</div>
+          </div>
+        </div>
+        <div class="glass-card mini-stat fade-in-up delay-3">
+          <div class="mini-icon violet"><i class="fas fa-user-check"></i></div>
+          <div>
+            <div class="mini-val">{{ unique_count }}</div>
+            <div class="mini-lbl">Unique People</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Table card -->
+      <div class="glass-card table-card fade-in-up delay-2">
+        <div class="table-card-header">
+          <h2><i class="fas fa-table-list"></i> Attendance Log</h2>
+          <span class="count-pill">
+            <strong id="rowCount">{{ data | length }}</strong> entries
+          </span>
+        </div>
+
+        <!-- Toolbar -->
+        <div style="padding:16px 24px;border-bottom:1px solid var(--border);">
+          <div class="table-toolbar">
+            <div class="toolbar-left">
+              <div class="search-wrap" style="flex:1;max-width:340px;">
+                <i class="fas fa-magnifying-glass"></i>
+                <input class="search-input" type="text" id="searchInput" placeholder="Search by name…" />
+              </div>
+              <input type="date" class="date-filter" id="dateFilter" title="Filter by date" />
+            </div>
+            <div class="toolbar-right">
+              <button class="btn btn-ghost btn-sm" onclick="clearFilters()">
+                <i class="fas fa-filter-circle-xmark"></i> Clear
+              </button>
+              <button class="btn btn-success btn-sm" onclick="downloadCSV()">
+                <i class="fas fa-file-arrow-down"></i> Export CSV
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Table -->
+        <div class="table-wrapper">
+          <table class="attendance-table" id="attendanceTable">
+            <thead>
+              <tr>
+                <th style="width:48px;">#</th>
+                <th>Name</th>
+                <th>Date</th>
+                <th>Time</th>
+                <th style="width:90px;text-align:center;">Status</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% if data %}
+                {% for row in data %}
+                <tr class="data-row" data-date="{{ row[1] }}">
+                  <td style="color:var(--text-muted);font-size:0.8rem;">{{ loop.index }}</td>
+                  <td>
+                    <div class="name-cell">
+                      <div class="name-avatar">{{ row[0][:2] | upper }}</div>
+                      <span class="name-text">{{ row[0] }}</span>
+                    </div>
+                  </td>
+                  <td>
+                    <span class="date-badge">
+                      <i class="fas fa-calendar-days" style="font-size:0.75rem;"></i>
+                      {{ row[1] }}
+                    </span>
+                  </td>
+                  <td>
+                    <span class="time-text">
+                      <i class="fas fa-clock" style="color:var(--text-muted);margin-right:5px;font-size:0.75rem;"></i>
+                      {{ row[2] }}
+                    </span>
+                  </td>
+                  <td style="text-align:center;">
+                    <span style="display:inline-flex;align-items:center;gap:4px;padding:3px 10px;border-radius:20px;
+                                 font-size:0.75rem;background:rgba(16,185,129,0.12);
+                                 border:1px solid rgba(16,185,129,0.2);color:var(--accent-green);font-weight:500;">
+                      <i class="fas fa-check" style="font-size:0.6875rem;"></i> Present
+                    </span>
+                  </td>
+                </tr>
+                {% endfor %}
+              {% endif %}
+
+              <!-- Empty state -->
+              <tr id="emptyRow" style="{{ 'display:none;' if data else '' }}">
+                <td colspan="5">
+                  <div class="no-data">
+                    <i class="fas fa-clipboard-list"></i>
+                    <p>No attendance records found.</p>
+                  </div>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="table-footer-bar">
+          <span>
+            <i class="fas fa-circle-info" style="margin-right:5px;color:var(--accent-blue)"></i>
+            Showing <strong id="visibleCount" style="color:var(--text-primary);">{{ data | length }}</strong>
+            of <strong style="color:var(--text-primary);">{{ data | length }}</strong> records
+          </span>
+          <div style="display:flex;gap:8px;align-items:center;">
+            <span style="font-size:0.75rem;">Last updated: <span id="lastUpdate">just now</span></span>
+            <button class="btn btn-ghost btn-sm" onclick="location.reload()">
+              <i class="fas fa-rotate-right"></i>
+            </button>
+          </div>
+        </div>
+      </div>
+
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    <span>
+      <i class="fas fa-user-shield" style="margin-right:6px;color:var(--accent-blue)"></i>
+      SmartAttend &copy; 2025 &nbsp;·&nbsp; Attendance Records
+    </span>
+    <div class="footer-links">
+      <a href="{{ url_for('home') }}">Dashboard</a>
+      <a href="#" onclick="downloadCSV();return false;">Export CSV</a>
+      <a href="{{ url_for('logout') }}">Logout</a>
+    </div>
+  </footer>
+
+  <script src="{{ url_for('static', filename='script.js') }}"></script>
+  <script>
+    // ── Date filter ──
+    document.getElementById('dateFilter').addEventListener('change', function () {
+      applyFilters();
+    });
+
+    function applyFilters() {
+      const nameQ = document.getElementById('searchInput').value.toLowerCase().trim();
+      const dateQ = document.getElementById('dateFilter').value;
+      const rows  = document.querySelectorAll('#attendanceTable tbody tr.data-row');
+      let visible = 0;
+
+      rows.forEach(row => {
+        const nameMatch = !nameQ || (row.querySelector('.name-text')?.textContent.toLowerCase().includes(nameQ));
+        const dateMatch = !dateQ || row.getAttribute('data-date') === dateQ;
+        const show = nameMatch && dateMatch;
+        row.style.display = show ? '' : 'none';
+        if (show) visible++;
+      });
+
+      document.getElementById('rowCount').textContent    = visible;
+      document.getElementById('visibleCount').textContent = visible;
+      const emptyRow = document.getElementById('emptyRow');
+      if (emptyRow) emptyRow.style.display = visible === 0 ? '' : 'none';
+    }
+
+    // Override script.js search to call combined filter
+    document.addEventListener('DOMContentLoaded', () => {
+      const si = document.getElementById('searchInput');
+      if (si) si.addEventListener('input', applyFilters);
+
+      // Auto-trigger CSV download if coming from dashboard quick action
+      if (sessionStorage.getItem('autoDownload') === '1') {
+        sessionStorage.removeItem('autoDownload');
+        setTimeout(downloadCSV, 600);
+      }
+    });
+
+    function clearFilters() {
+      document.getElementById('searchInput').value = '';
+      document.getElementById('dateFilter').value  = '';
+      document.querySelectorAll('#attendanceTable tbody tr.data-row').forEach(r => r.style.removeProperty('display'));
+      const total = document.querySelectorAll('#attendanceTable tbody tr.data-row').length;
+      document.getElementById('rowCount').textContent     = total;
+      document.getElementById('visibleCount').textContent = total;
+      const emptyRow = document.getElementById('emptyRow');
+      if (emptyRow) emptyRow.style.display = total === 0 ? '' : 'none';
+    }
+
+    // Last-updated timer
+    let sec = 0;
+    setInterval(() => {
+      sec++;
+      const el = document.getElementById('lastUpdate');
+      if (el) el.textContent = sec < 60 ? `${sec}s ago` : `${Math.floor(sec/60)}m ago`;
+    }, 1000);
+  </script>
+</body>
+</html>
